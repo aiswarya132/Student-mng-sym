@@ -1,0 +1,13 @@
+<h3>Forgot password</h3>
+{{#if error}}<div class="alert">{{error}}</div>{{/if}}
+<form method="post" action="/forgot">
+  <input type="hidden" name="_csrf" value="{{csrf}}">
+  <div class="form-group"><label for="username">Username</label>
+    <input type="text" id="username" name="username" required></div>
+  <div class="form-group"><label for="recovery">Recovery code</label>
+    <input type="text" id="recovery" name="recovery" required></div>
+  <div class="form-group"><label for="password">New password</label>
+    <input type="password" id="password" name="password" required></div>
+  <div class="form-group"><button type="submit">Reset password</button></div>
+</form>
+<p><a href="/login">Back to login</a></p>

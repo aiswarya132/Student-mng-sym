@@ -1,35 +1,65 @@
-const fs = require("fs");
-const path = require("path");
-const express = require("express");
-const cors = require("cors");
-
 require("dotenv").config();
+const crypto = require("crypto");
+const express = require("express");
+const session = require("express-session");
+const helmet = require("helmet");
+const exphbs = require("express-handlebars");
+
+for (const key of ["DB_HOST", "DB_USER", "DB_NAME", "SESSION_SECRET", "SIGNUP_CODE"]) {
+  if (!process.env[key]) {
+    console.error(`Missing ${key} in .env`);
+    process.exit(1);
+  }
+}
 
 const app = express();
 const port = process.env.PORT || 5000;
+const isProd = process.env.NODE_ENV === "production";
 
-const clientOrigin = process.env.CLIENT_ORIGIN || "http://localhost:5173";
-app.use(
-    cors({
-        origin: clientOrigin,
-        credentials: true,
-    })
-);
+app.set("trust proxy", 1);
+app.use(helmet({ contentSecurityPolicy: { directives: { upgradeInsecureRequests: isProd ? [] : null } } }));
+app.use(express.urlencoded({ extended: false }));
+app.use(express.static("public"));
 
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.engine("hbs", exphbs.create({ extname: ".hbs" }).engine);
+app.set("view engine", "hbs");
 
-app.use("/api/students", require("./server/routes/students"));
+app.use(session({
+  secret: process.env.SESSION_SECRET,
+  resave: false,
+  saveUninitialized: false,
+  cookie: { httpOnly: true, sameSite: "lax", secure: isProd, maxAge: 60 * 60 * 1000 }
+}));
 
-const clientDist = path.join(__dirname, "client", "dist");
-const clientIndex = path.join(clientDist, "index.html");
-if (fs.existsSync(clientIndex)) {
-    app.use(express.static(clientDist));
-    app.get(/^\/(?!api).*/, (req, res) => {
-        res.sendFile(clientIndex);
-    });
-}
-
-app.listen(port, () => {
-    console.log("Listening on port " + port);
+// CSRF protection
+app.use((req, res, next) => {
+  if (req.method === "POST") {
+    if (!req.session.csrf || req.body?._csrf !== req.session.csrf) {
+      return res.status(403).send("Session expired. Go back, refresh and try again.");
+    }
+  } else if (!req.session.csrf) {
+    req.session.csrf = crypto.randomBytes(24).toString("hex");
+  }
+  res.locals.csrf = req.session.csrf;
+  res.locals.loggedIn = Boolean(req.session.user);
+  next();
 });
+
+app.use("/", require("./server/routes/students"));
+
+app.use((err, req, res, next) => {
+  console.error(err);
+  res.status(500).send("Database or server error. Check the terminal for details.");
+});
+
+require("./server/db").query(`CREATE TABLE IF NOT EXISTS accounts (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  username VARCHAR(30) NOT NULL UNIQUE,
+  password_hash VARCHAR(100) NOT NULL,
+  recovery_hash VARCHAR(100) NOT NULL
+)`)
+  .then(() => app.listen(port, () => console.log("Listening Port : " + port)))
+  .catch((err) => {
+    console.error("Cannot connect to MySQL:", err.message);
+    process.exit(1);
+  });

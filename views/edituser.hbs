@@ -5,6 +5,7 @@
 {{/if}}
 {{!-- {{#each rows}} --}}
 <form method="post" action="/edituser/{{user.ID}}" autocomplete="off">
+<input type="hidden" name="_csrf" value="{{csrf}}">
 <div class="form-group">
     <label for="Name">Name</label>
     <input type="text" name="name" value="{{user.NAME}}">

@@ -1,98 +1,53 @@
-const mysql = require("mysql2");
+const db = require("../db");
 
-const con = mysql.createPool({
-    connectionLimit: 10,
-    host: process.env.DB_HOST,
-    user: process.env.DB_USER,
-    password: process.env.DB_PASS,
-    database: process.env.DB_NAME,
-    port: process.env.DB_PORT || 3306,
-});
-
-function mapRow(row) {
-    if (!row) return null;
-    return {
-        id: row.ID ?? row.id,
-        name: row.NAME ?? row.name,
-        age: row.AGE ?? row.age,
-        city: row.CITY ?? row.city,
-    };
+function readStudent(body) {
+  const name = String(body.name || "").trim();
+  const city = String(body.city || "").trim();
+  const age = Number(body.age);
+  const ok = name && city && name.length <= 100 && city.length <= 100 && Number.isInteger(age) && age > 0 && age < 120;
+  return ok ? [name, age, city] : null;
 }
+const invalid = "Enter a name, a city and an age between 1 and 119";
 
-exports.apiList = (req, res) => {
-    const search = req.query.search;
-    let sql = "SELECT * FROM users";
-    const params = [];
-
-    if (search) {
-        sql += " WHERE NAME LIKE ? OR CITY LIKE ?";
-        params.push(`%${search}%`, `%${search}%`);
-    }
-
-    con.query(sql, params, (err, rows) => {
-        if (err) return res.status(500).json({ error: "Failed to load students." });
-        res.json(rows.map(mapRow));
-    });
+// Express 5 passes async errors to the error handler in app.js
+exports.view = async (req, res) => {
+  const search = String(req.query.search || "").trim();
+  let sql = "SELECT * FROM users";
+  const params = [];
+  if (search) {
+    sql += " WHERE NAME LIKE ? OR CITY LIKE ?";
+    params.push(`%${search}%`, `%${search}%`);
+  }
+  const [rows] = await db.query(sql, params);
+  res.render("home", { rows, search });
 };
 
-exports.apiGetById = (req, res) => {
-    const id = req.params.id;
-    con.query("SELECT * FROM users WHERE ID = ?", [id], (err, rows) => {
-        if (err) return res.status(500).json({ error: "Failed to load student." });
-        const user = rows[0];
-        if (!user) return res.status(404).json({ error: "Student not found." });
-        res.json(mapRow(user));
-    });
+exports.adduser = (req, res) => res.render("adduser");
+
+exports.save = async (req, res) => {
+  const values = readStudent(req.body);
+  if (!values) return res.status(400).render("adduser", { msg: invalid });
+  await db.query("INSERT INTO users (NAME, AGE, CITY) VALUES (?, ?, ?)", values);
+  res.render("adduser", { msg: "User Details Added Success" });
 };
 
-exports.apiCreate = (req, res) => {
-    const { name, age, city } = req.body || {};
-    if (!name || age === undefined || age === "" || !city) {
-        return res.status(400).json({ error: "Name, age, and city are required." });
-    }
-
-    con.query(
-        "INSERT INTO users (NAME, AGE, CITY) VALUES (?, ?, ?)",
-        [name, age, city],
-        (err, result) => {
-            if (err) return res.status(500).json({ error: "Could not create student." });
-            res.status(201).json({
-                id: result.insertId,
-                name,
-                age: Number(age),
-                city,
-            });
-        }
-    );
+exports.edituser = async (req, res) => {
+  const [rows] = await db.query("SELECT * FROM users WHERE ID = ?", [req.params.id]);
+  if (!rows.length) return res.redirect("/");
+  res.render("edituser", { user: rows[0], msg: req.query.saved ? "User Details Updated Success" : null });
 };
 
-exports.apiUpdate = (req, res) => {
-    const id = req.params.id;
-    const { name, age, city } = req.body || {};
-    if (!name || age === undefined || age === "" || !city) {
-        return res.status(400).json({ error: "Name, age, and city are required." });
-    }
-
-    con.query(
-        "UPDATE users SET NAME = ?, AGE = ?, CITY = ? WHERE ID = ?",
-        [name, age, city, id],
-        (err, result) => {
-            if (err) return res.status(500).json({ error: "Could not update student." });
-            if (result.affectedRows === 0) {
-                return res.status(404).json({ error: "Student not found." });
-            }
-            res.json({ id: Number(id), name, age: Number(age), city });
-        }
-    );
+exports.edit = async (req, res) => {
+  const values = readStudent(req.body);
+  if (!values) {
+    const user = { ID: req.params.id, NAME: req.body.name, AGE: req.body.age, CITY: req.body.city };
+    return res.status(400).render("edituser", { user, msg: invalid });
+  }
+  await db.query("UPDATE users SET NAME = ?, AGE = ?, CITY = ? WHERE ID = ?", [...values, req.params.id]);
+  res.redirect(`/edituser/${encodeURIComponent(req.params.id)}?saved=1`);
 };
 
-exports.apiDelete = (req, res) => {
-    const id = req.params.id;
-    con.query("DELETE FROM users WHERE ID = ?", [id], (err, result) => {
-        if (err) return res.status(500).json({ error: "Could not delete student." });
-        if (result.affectedRows === 0) {
-            return res.status(404).json({ error: "Student not found." });
-        }
-        res.status(204).send();
-    });
+exports.delete = async (req, res) => {
+  await db.query("DELETE FROM users WHERE ID = ?", [req.params.id]);
+  res.redirect("/");
 };
