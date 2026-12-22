@@ -1,5 +1,10 @@
 require("dotenv").config();
 const crypto = require("crypto");
+
+// temporary check - remove after deploy works
+const p = process.env.DB_PASS || "";
+console.log("CHECK", process.env.DB_HOST, process.env.DB_USER, p.length,
+  crypto.createHash("sha256").update(p).digest("hex").slice(0, 6));
 const express = require("express");
 const session = require("express-session");
 const helmet = require("helmet");
