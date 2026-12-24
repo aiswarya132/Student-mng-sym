@@ -1,10 +1,6 @@
 require("dotenv").config();
 const crypto = require("crypto");
 
-// temporary check - remove after deploy works
-const p = process.env.DB_PASS || "";
-console.log("CHECK", process.env.DB_HOST, process.env.DB_USER, p.length,
-  crypto.createHash("sha256").update(p).digest("hex").slice(0, 6));
 const express = require("express");
 const session = require("express-session");
 const helmet = require("helmet");
@@ -57,14 +53,26 @@ app.use((err, req, res, next) => {
   res.status(500).send("Database or server error. Check the terminal for details.");
 });
 
-require("./server/db").query(`CREATE TABLE IF NOT EXISTS accounts (
-  id INT AUTO_INCREMENT PRIMARY KEY,
-  username VARCHAR(30) NOT NULL UNIQUE,
-  password_hash VARCHAR(100) NOT NULL,
-  recovery_hash VARCHAR(100) NOT NULL
-)`)
-  .then(() => app.listen(port, () => console.log("Listening Port : " + port)))
-  .catch((err) => {
-    console.error("Cannot connect to MySQL:", err.message);
-    process.exit(1);
-  });
+const db = require("./server/db");
+const tables = [
+  `CREATE TABLE IF NOT EXISTS users (
+    ID INT AUTO_INCREMENT PRIMARY KEY,
+    NAME VARCHAR(100) NOT NULL,
+    AGE INT NOT NULL,
+    CITY VARCHAR(100) NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS accounts (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    username VARCHAR(30) NOT NULL UNIQUE,
+    password_hash VARCHAR(100) NOT NULL,
+    recovery_hash VARCHAR(100) NOT NULL
+  )`
+];
+
+(async () => {
+  for (const sql of tables) await db.query(sql);
+  app.listen(port, () => console.log("Listening Port : " + port));
+})().catch((err) => {
+  console.error("Cannot connect to MySQL:", err.message);
+  process.exit(1);
+});

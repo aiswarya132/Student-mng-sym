@@ -7,5 +7,5 @@ module.exports = mysql.createPool({
   user: process.env.DB_USER,
   password: process.env.DB_PASS,
   database: process.env.DB_NAME,
-  ssl: process.env.DB_SSL === "true" ? {} : undefined
+  ssl: process.env.DB_SSL === "true" ? { ca: process.env.DB_CA || undefined } : undefined
 });
